@@ -1,11 +1,17 @@
+import os
 import mysql.connector
+from dotenv import load_dotenv
+
+load_dotenv()
+
 
 def connect_to_db():
     return mysql.connector.connect(
-    host="localhost",
-    user="root",
-    password="12345678",
-    database="new_schema")
+        host=os.getenv("DB_HOST", "localhost"),
+        user=os.getenv("DB_USER", "root"),
+        password=os.getenv("DB_PASSWORD"),
+        database=os.getenv("DB_NAME", "new_schema")
+    )
 
 
 def get_basic_info(cursor):
@@ -37,9 +43,9 @@ def get_basic_info(cursor):
         "Below Reorder & No Pending Reorders": """
         SELECT COUNT(*) AS below_reorder
         FROM products p
-        WHERE p.stock_quantity < p.reorder_level
+        WHERE p.stock_quantity <= p.reorder_level
         AND p.product_id NOT IN (
-        SELECT DISTINCT product_id FROM reorders WHERE status = 'Pending')
+        SELECT DISTINCT product_id FROM reorders WHERE status = 'Ordered')
         """
     }
 
@@ -51,12 +57,13 @@ def get_basic_info(cursor):
 
     return result
 
-def get_additonal_tables(cursor):
+
+def get_additional_tables(cursor):
     queries = {
         "Suppliers Contact Details": "SELECT supplier_name, contact_name, email, phone FROM suppliers",
 
         "Products with Supplier and Stock": """
-            SELECT 
+            SELECT
                 p.product_name,
                 s.supplier_name,
                 p.stock_quantity,
@@ -80,54 +87,61 @@ def get_additonal_tables(cursor):
 
     return tables
 
+
 def get_categories(cursor):
-    cursor.execute("select Distinct category  from products  order by category  asc")
-    rows= cursor.fetchall()
+    cursor.execute("SELECT DISTINCT category FROM products ORDER BY category ASC")
+    rows = cursor.fetchall()
     return [row["category"] for row in rows]
 
 
 def get_suppliers(cursor):
-    cursor.execute("select supplier_id , supplier_name from suppliers order by  supplier_name asc")
+    cursor.execute("SELECT supplier_id, supplier_name FROM suppliers ORDER BY supplier_name ASC")
     return cursor.fetchall()
 
-def add_new_manual_id(cursor, db, p_name , p_category , p_price , p_stock , p_reorder, p_supplier):
-    proc_call= "call AddNewProductManualID(%s, %s, %s ,%s ,%s, %s)"
-    params= (p_name , p_category , p_price , p_stock , p_reorder, p_supplier)
+
+def add_new_manual_id(cursor, db, p_name, p_category, p_price, p_stock, p_reorder, p_supplier):
+    proc_call = "CALL AddNewProductManualID(%s, %s, %s, %s, %s, %s)"
+    params = (p_name, p_category, p_price, p_stock, p_reorder, p_supplier)
     cursor.execute(proc_call, params)
     db.commit()
 
+
 def get_all_products(cursor):
-    cursor.execute("select product_id, product_name from products order by  product_name")
+    cursor.execute("SELECT product_id, product_name FROM products ORDER BY product_name")
     return cursor.fetchall()
+
 
 def get_product_history(cursor, product_id):
-    query ="select * from product_inventory_history where product_id= %s order by record_date Desc"
-    cursor.execute(query , (product_id,))
+    query = "SELECT * FROM product_inventory_history WHERE product_id = %s ORDER BY record_date DESC"
+    cursor.execute(query, (product_id,))
     return cursor.fetchall()
 
-def place_reorder(cursor, db, product_id , reorder_quantity):
-    query= """
-         insert into reorders (reorder_id,product_id ,reorder_quantity,reorder_date ,status)
-         select 
-         max(reorder_id)+1,
+
+def place_reorder(cursor, db, product_id, reorder_quantity):
+    query = """
+         INSERT INTO reorders (reorder_id, product_id, reorder_quantity, reorder_date, status)
+         SELECT
+         MAX(reorder_id) + 1,
          %s,
          %s,
-         curdate(),
-         "Ordered"
-         from reorders;
+         CURDATE(),
+         'Ordered'
+         FROM reorders;
          """
-    cursor.execute(query,(product_id, reorder_quantity))
+    cursor.execute(query, (product_id, reorder_quantity))
     db.commit()
 
 
 def get_pending_reorders(cursor):
     cursor.execute("""
-    select r.reorder_id , p.product_name
-    from reorders as r join products as p 
-    on r.product_id= p.product_id
+    SELECT r.reorder_id, p.product_name
+    FROM reorders AS r
+    JOIN products AS p ON r.product_id = p.product_id
+    WHERE r.status = 'Ordered'
     """)
     return cursor.fetchall()
 
+
 def mark_reorder_as_received(cursor, db, reorder_id):
-    cursor.callproc("MarkReorderAsReceived",[reorder_id])
+    cursor.callproc("MarkReorderAsReceived", [reorder_id])
     db.commit()

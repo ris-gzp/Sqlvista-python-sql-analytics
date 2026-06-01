@@ -149,7 +149,7 @@ If any step fails, the entire operation rolls back — no partial state.
 | **Correlated Subqueries** | 3-month sales window using nested `DATE_SUB(MAX(entry_date), INTERVAL 3 MONTH)` |
 | **Joins** | `products ↔ suppliers`, `products ↔ stock_entries`, `reorders ↔ products` |
 | **Aggregations** | `COUNT`, `SUM`, `ROUND`, `AVG`, `COUNT(DISTINCT ...)` |
-| **Conditional Filtering** | `NOT IN` subquery to find at-risk products with no pending reorder |
+| **Conditional Filtering** | `NOT IN` subquery to find at-risk products with no pending reorder (`status = 'Ordered'`) |
 
 ---
 
@@ -163,10 +163,10 @@ Sqlvista-python-sql-analytics/
 ├── requirements.txt          # Python dependencies
 │
 ├── sql/
-│   └── mysql_code.sql        # Full DB schema: tables, views, stored procedures (13 queries)
+│   └── mysql_code.sql        # Stored procedures, views, and analytical queries (tables must be pre-created)
 │
 ├── notebooks/
-│   └── Untitled.ipynb        # Exploratory analysis notebook
+│   └── Untitled.ipynb        # Exploratory scratch notebook (local analysis)
 │
 ├── screenshots/
 │   ├── Screenshot 2026-01-04 223742.png   # Basic Information page
@@ -197,20 +197,26 @@ pip install -r requirements.txt
 
 ### Database Setup
 
+You need an existing MySQL database with the required tables (`products`, `suppliers`, `reorders`, `shipments`, `stock_entries`). Then run the views and stored procedures:
+
 ```bash
-# Run the full schema + seed script in MySQL
+# Load stored procedures, views, and analytical queries
 mysql -u root -p new_schema < sql/mysql_code.sql
 ```
 
-Update DB credentials in `db_functions.py`:
-```python
-def connect_to_db():
-    return mysql.connector.connect(
-        host="localhost",
-        user="your_user",
-        password="your_password",
-        database="new_schema"
-    )
+### Environment Variables
+
+Copy `.env.example` to `.env` and fill in your database credentials — **never hardcode credentials in source files**:
+
+```bash
+cp .env.example .env
+```
+
+```env
+DB_HOST=localhost
+DB_USER=your_user
+DB_PASSWORD=your_password
+DB_NAME=new_schema
 ```
 
 ### Run the App
